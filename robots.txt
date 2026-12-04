@@ -1,5 +1,3 @@
-# 2K Car Care Vijayawada - crawling allowed for search engines and AI assistants
-
 # Google
 User-agent: Googlebot
 Allow: /
