@@ -390,6 +390,8 @@ src="https://www.facebook.com/tr?id=1449160607427458&ev=PageView&noscript=1"
 <link href="https://cdn.jsdelivr.net/npm/@fontsource/montserrat@5.0.0/index.min.css" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/DRACOLoader.js"></script>
 <style>
 * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html { scroll-behavior: smooth; -webkit-overflow-scrolling: touch; }
@@ -1384,6 +1386,30 @@ Serving <strong class="text-white">5000+ car owners</strong> across <strong clas
 
   car.scale.setScalar(1.15); car.position.y = 0.25;
   scene.add(car);
+if (THREE.GLTFLoader) {
+  var loader = new THREE.GLTFLoader();
+  var draco = new THREE.DRACOLoader();
+  draco.setDecoderPath('https://www.gstatic.com/draco/v1/decoders/');
+  loader.setDRACOLoader(draco);
+
+  loader.load('assets/car.glb', function (gltf) {
+    var model = gltf.scene, size = new THREE.Vector3(), mid = new THREE.Vector3();
+    new THREE.Box3().setFromObject(model).getSize(size);
+    if (size.z > size.x) model.rotation.y = Math.PI / 2;
+    model.scale.setScalar(4.5 / Math.max(size.x, size.z));
+
+    var box = new THREE.Box3().setFromObject(model);
+    box.getCenter(mid);
+    model.position.set(-mid.x, -0.1 - box.min.y, -mid.z);
+
+    model.traverse(function (o) {
+      if (o.isMesh && /paint|body/i.test(o.material.name)) o.material = paint;
+    });
+
+    car.children.slice().forEach(function (c) { if (c !== shadow) car.remove(c); });
+    car.add(model);
+  }, undefined, function (e) { console.warn('car.glb not loaded', e); });
+}
 
   var gun = new THREE.Group();
   var gb = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.34, 0.5), std(0x1f2937, 0.4, 0.7)); gun.add(gb);
