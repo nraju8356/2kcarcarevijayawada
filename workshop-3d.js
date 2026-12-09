@@ -16,6 +16,7 @@
   var CAR_ROTATE_Y = 0;                              // set to Math.PI / 2, Math.PI or -Math.PI / 2 if the car faces the wrong way
   var PAINT_NAMES = /^ARm4_main$|^body$|paint|carpaint/i;   // materials whose colour changes per section ("ARm4_main" is the M4's paint)
   var RIM_COLOR = 0x9aa0ab;                          // rims share the paint material in this model, so they get their own colour
+  var EYE_BACK = 0.47, EYE_UP = 0.23;                // interior view: driver's eye position behind / above the steering wheel centre
 
   /* ================= CSS ================= */
   var css = document.createElement('style');
@@ -53,7 +54,20 @@
     '.scene-hint{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:9999;max-width:88vw;padding:8px 16px;' +
       'border-radius:50px;font:600 11px Montserrat,sans-serif;letter-spacing:1px;color:#e9d5ff;background:rgba(10,10,24,.72);' +
       'border:1px solid rgba(139,92,246,.35);backdrop-filter:blur(10px);pointer-events:none;transition:opacity .6s;' +
-      'white-space:nowrap;overflow:hidden;text-overflow:ellipsis}';
+      'white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+    /* enter / exit car buttons + interior mode */
+    '.car-btn,.car-exit{position:fixed;z-index:100002;padding:10px 18px;border-radius:50px;font:700 11px Montserrat,sans-serif;' +
+      'letter-spacing:1.5px;color:#fff;cursor:pointer;border:1px solid rgba(196,181,253,.55);' +
+      'background:linear-gradient(135deg,#7c3aed,#2563eb);box-shadow:0 6px 24px rgba(124,58,237,.45);transition:opacity .4s}' +
+    '.car-btn{left:18px;bottom:18px}' +
+    '.car-exit{right:18px;top:18px;opacity:0;pointer-events:none}' +
+    'body.car-inside .car-exit{opacity:1;pointer-events:auto}' +
+    'body.car-inside .car-btn{opacity:0;pointer-events:none}' +
+    '@media (max-width:700px){.car-btn{bottom:62px}}' +
+    'html.car-inside,body.car-inside{overflow:hidden!important}' +
+    'body.car-inside,body.car-inside *{touch-action:none!important}' +
+    'main,footer,#navbar,.scene-vignette{transition:opacity .6s}' +
+    'body.car-inside main,body.car-inside footer,body.car-inside #navbar,body.car-inside .scene-vignette{opacity:0!important;pointer-events:none!important}';
   document.head.appendChild(css);
   var vig = document.createElement('div'); vig.className = 'scene-vignette'; document.body.appendChild(vig);
 
@@ -294,6 +308,12 @@
   car.children.slice().forEach(function (c) { if (c !== shadow) proc.add(c); });
   car.add(proc);
   var paintMats = [], glbWheels = [];
+  /* interior view state */
+  var interiorReady = false, wantInside = false, inT = 0, lastIn = 0, viewE = 0;
+  var lowHidden = [], lowShown = false;
+  var eyeLocal = new THREE.Vector3(), eyeW = new THREE.Vector3(), lookW = new THREE.Vector3(), lookDir = new THREE.Vector3(), oLook = new THREE.Vector3();
+  var lookYaw = 0, lookPitch = 0, lookYawT = 0, lookPitchT = 0, fovT = 70, fovCur = 70, carRot = 0, drags = {}, pinch = 0;
+  var cabinLight = new THREE.PointLight(0xfff4e0, 0, 6, 2);
 
   (function loadGLB() {
     if (!CAR_GLB) return;
@@ -329,7 +349,8 @@
       var HIDE_LOW = /^ARm4_(interior\w*|seats_R|buckedseat_[LR]|steer\w*|needle_\w+|doorpanel_[LR]|doorpanel_[LR]_rgb|sunvisor_[LR]|brakepedal|gaspedal|signalstalk|gts_pad)$/i;
       model.traverse(function (o) {
         if (o.isMesh || !o.parent || o.parent.name !== 'RootNode') return;
-        if (HIDE_ALWAYS.test(o.name) || (low && HIDE_LOW.test(o.name))) o.visible = false;
+        if (HIDE_ALWAYS.test(o.name)) o.visible = false;
+        else if (low && HIDE_LOW.test(o.name)) { o.visible = false; lowHidden.push(o); }   // shown again only while you are inside the car
       });
 
       /* wheel pivots: rims (ARm4_vt_wheel*), tyres (Object_4*) and brake discs spin around the axle as you scroll */
@@ -387,6 +408,19 @@
         });
       });
       console.log('GLB materials:', names, '| recolouring:', paintMats.map(function (m) { return m.name; }));
+
+      /* interior view: the driver's eye sits just behind the steering wheel (the car faces +X) */
+      model.updateMatrixWorld(true);
+      var steer = null;
+      model.traverse(function (o) { if (!steer && /^ARm4_steer_carbon$/i.test(o.name)) steer = o; });
+      if (steer) {
+        var sctr = new THREE.Box3().setFromObject(steer).getCenter(new THREE.Vector3());
+        eyeLocal.set(sctr.x - EYE_BACK, sctr.y + EYE_UP, sctr.z);
+        cabinLight.position.copy(eyeLocal).add(new THREE.Vector3(0.1, 0.2, 0));
+        car.add(cabinLight);
+        interiorReady = true;
+        buildInteriorUI();
+      } else console.warn('Steering wheel node not found: interior view disabled.');
 
       car.remove(proc); wheels.length = 0;
       car.scale.setScalar(1); car.position.y = 0.12;
@@ -478,6 +512,7 @@
   var hoverCar = false;
 
   addEventListener('pointerdown', function (e) {
+    if (wantInside) return;
     var t = e.target;
     if (t && t.closest && t.closest('a,button,input,textarea,select,.faq-question,[data-tilt],.audio-control-panel')) return;
     ndc.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2);
@@ -492,14 +527,76 @@
     hideHint();
   });
 
-  function resize() {
+  function applyView() {
     var W = innerWidth, H = innerHeight;
-    renderer.setSize(W, H);
     camera.aspect = W / H;
-    if (W > 900) camera.setViewOffset(W, H, -W * 0.14, 0, W, H); else camera.clearViewOffset();
+    if (W > 900) camera.setViewOffset(W, H, -W * 0.14 * (1 - viewE), 0, W, H); else camera.clearViewOffset();
+    camera.fov = 52 + (fovCur - 52) * viewE;
+    camera.near = viewE > 0 ? 0.03 : 0.1;
     camera.updateProjectionMatrix();
   }
+  function resize() { renderer.setSize(innerWidth, innerHeight); applyView(); }
   addEventListener('resize', resize); resize();
+
+  /* ================= Interior view: fly into the driver's seat ================= */
+  function clamp(x, a, b) { return Math.max(a, Math.min(b, x)); }
+  function showHint(txt) {
+    hint.textContent = txt; hint.style.opacity = 1; clearTimeout(hintTimer); hintTimer = setTimeout(hideHint, 6500);
+  }
+  function enterCar() {
+    if (!interiorReady || wantInside) return;
+    wantInside = true;
+    lookYaw = lookPitch = lookYawT = lookPitchT = 0; fovT = fovCur = 70;
+    if (low) { lowHidden.forEach(function (o) { o.visible = true; }); lowShown = true; }
+    document.documentElement.classList.add('car-inside'); document.body.classList.add('car-inside');
+    showHint(touch ? 'Drag to look around · pinch to zoom' : 'Drag or move the mouse to look around · scroll to zoom · Esc to exit');
+  }
+  function exitCar() {
+    if (!wantInside) return;
+    wantInside = false; drags = {};
+    document.documentElement.classList.remove('car-inside'); document.body.classList.remove('car-inside');
+  }
+  function buildInteriorUI() {
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'car-btn';
+    b.textContent = '\uD83D\uDE97  ENTER THE CAR'; b.addEventListener('click', enterCar); document.body.appendChild(b);
+    var x = document.createElement('button'); x.type = 'button'; x.className = 'car-exit';
+    x.textContent = '\u2715  EXIT CAR'; x.addEventListener('click', exitCar); document.body.appendChild(x);
+  }
+  function pinchDist() {
+    var k = Object.keys(drags); if (k.length < 2) return 0;
+    return Math.hypot(drags[k[0]].x - drags[k[1]].x, drags[k[0]].y - drags[k[1]].y);
+  }
+  addEventListener('pointerdown', function (e) {
+    if (!wantInside || (e.target && e.target.closest && e.target.closest('button'))) return;
+    drags[e.pointerId] = { x: e.clientX, y: e.clientY };
+    if (Object.keys(drags).length === 2) pinch = pinchDist();
+  });
+  addEventListener('pointermove', function (e) {
+    var d = drags[e.pointerId];
+    if (!wantInside || !d) return;
+    var n = Object.keys(drags).length, k = fovT / 70;
+    if (n === 1) {
+      lookYawT = clamp(lookYawT + (e.clientX - d.x) * 0.005 * k, -2.6, 2.6);
+      lookPitchT = clamp(lookPitchT + (e.clientY - d.y) * 0.005 * k, -0.85, 1.0);
+    }
+    d.x = e.clientX; d.y = e.clientY;
+    if (n === 2) { var nd = pinchDist(); fovT = clamp(fovT - (nd - pinch) * 0.1, 35, 85); pinch = nd; }
+  });
+  function endDrag(e) { delete drags[e.pointerId]; pinch = 0; }
+  addEventListener('pointerup', endDrag); addEventListener('pointercancel', endDrag);
+  addEventListener('wheel', function (e) {
+    if (!wantInside) return;
+    e.preventDefault(); fovT = clamp(fovT + e.deltaY * 0.04, 35, 85);
+  }, { passive: false });
+  addEventListener('keydown', function (e) { if (e.key === 'Escape') exitCar(); });
+  addEventListener('dblclick', function (e) {
+    if (!interiorReady || wantInside) return;
+    var t = e.target;
+    if (t && t.closest && t.closest('a,button,input,textarea,select,.faq-question,[data-tilt],.audio-control-panel')) return;
+    ndc.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2);
+    ray.setFromCamera(ndc, camera);
+    if (ray.intersectObject(car, true).length) enterCar();
+  });
 
   /* custom cursor (desktop) */
   var ring, dot;
@@ -532,8 +629,8 @@
 
   /* hint chip */
   var hint = document.createElement('div'); hint.className = 'scene-hint';
-  hint.textContent = touch ? 'Tap the car to repaint it · scroll to tour the workshop'
-                           : 'Move to orbit · click the car to repaint · scroll to tour the workshop';
+  hint.textContent = touch ? 'Tap the car to repaint it · tap ENTER THE CAR to sit inside'
+                           : 'Move to orbit · click the car to repaint · double-click it to sit inside';
   document.body.appendChild(hint);
   var hintTimer = setTimeout(hideHint, 9000);
   function hideHint() { hint.style.opacity = 0; clearTimeout(hintTimer); }
@@ -550,6 +647,18 @@
     prevWalk = walk; walk += (target - walk) * 0.05;
     smooth.lerp(mouse, 0.06);
 
+    /* interior mode blend (0 = orbiting outside, 1 = sitting in the driver's seat) */
+    inT = wantInside ? Math.min(1, inT + dt / 1.6) : Math.max(0, inT - dt / 1.6);
+    var e = inT * inT * (3 - 2 * inT);
+    viewE = e;
+    if (inT > 0 || lastIn > 0) { fovCur += (fovT - fovCur) * 0.15; applyView(); }
+    lastIn = inT;
+    if (!wantInside && inT === 0 && lowShown) { lowHidden.forEach(function (o) { o.visible = false; }); lowShown = false; }
+
+    /* turntable pauses while you are inside */
+    if (!reduce) carRot += dt * 0.1 * (1 - e);
+    car.rotation.y = carRot;
+
     /* camera orbits the car as you scroll, and leans with the cursor */
     var idle = (reduce || used) ? 0 : time * 0.05;
     var ang = -0.5 + walk * Math.PI * 3.2 + smooth.x * 0.6 + idle;
@@ -557,7 +666,21 @@
     if (camera.aspect < 0.85) rad *= 1.4;
     var h = 2.6 + Math.sin(walk * Math.PI * 2 + 1) * 1.4 + smooth.y * 1.7;
     camera.position.set(Math.cos(ang) * rad, Math.max(h, 0.9), Math.sin(ang) * rad);
-    camera.lookAt(0, 1 + smooth.y * 0.3, 0);
+    var lookY = 1 + smooth.y * 0.3;
+    if (inT > 0 && interiorReady) {
+      /* look around from the driver's seat (drag, or just move the mouse) */
+      var ty = lookYawT - (touch ? 0 : mouse.x * 0.25), tp = lookPitchT + (touch ? 0 : mouse.y * 0.15);
+      lookYaw += (ty - lookYaw) * 0.14; lookPitch += (tp - lookPitch) * 0.14;
+      car.updateMatrixWorld(true);
+      eyeW.copy(eyeLocal); car.localToWorld(eyeW);
+      var cp = Math.cos(lookPitch);
+      lookDir.set(Math.cos(lookYaw) * cp, Math.sin(lookPitch), -Math.sin(lookYaw) * cp);
+      lookW.copy(eyeLocal).add(lookDir); car.localToWorld(lookW);
+      camera.position.lerp(eyeW, e);
+      oLook.set(0, lookY, 0).lerp(lookW, e);
+      camera.lookAt(oLook);
+    } else camera.lookAt(0, lookY, 0);
+    flash.intensity = 3.4 * (1 - e); glow.intensity = 1.5 * (1 - e); cabinLight.intensity = 1.6 * e;
 
     /* flashlight follows the cursor ray across the floor / car */
     ray.setFromCamera(smooth, camera);
@@ -570,13 +693,12 @@
 
     /* hover detection on the car (every other frame) */
     if (frameN % 2 === 0) {
-      ray.setFromCamera(mouse, camera);
-      hoverCar = ray.intersectObject(car, true).length > 0;
+      if (wantInside) hoverCar = false;
+      else { ray.setFromCamera(mouse, camera); hoverCar = ray.intersectObject(car, true).length > 0; }
       if (ring) ring.classList.toggle('paint', hoverCar);
     }
 
     /* car: slow turntable, paint blends to the section colour, wheels spin with scroll */
-    if (!reduce) car.rotation.y = time * 0.1;
     paint.color.lerp(targetColor, 0.05);
     for (var pmI = 0; pmI < paintMats.length; pmI++) paintMats[pmI].color.lerp(targetColor, 0.05);
     var spin = (walk - prevWalk) * 260;
