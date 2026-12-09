@@ -607,23 +607,27 @@ input, select, textarea { font-size: 16px !important; }
 <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-P84WFB6G" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 <canvas id="three-canvas"></canvas>
 <canvas id="firework-canvas"></canvas>
+
 <audio id="siteAudio" preload="auto" loop>
-<source src="https://audio.jukehost.co.uk/019f63f4-4933-71cb-93fb-614961c47997" type="audio/mpeg">
-<a href="https://audio.jukehost.co.uk/019f63f4-4933-71cb-93fb-614961c47997" title="2K Car Care Vijayawada Background Music">Listen to our theme music</a>
+  <source src="https://audio.jukehost.co.uk/019f63f4-4933-71cb-93fb-614961c47997.mp3" type="audio/mpeg">
+  <a href="https://audio.jukehost.co.uk/019f63f4-4933-71cb-93fb-614961c47997.mp3" title="2K Car Care Vijayawada Background Music">Listen to our theme music</a>
 </audio>
+
 <div class="audio-control-panel" id="audioControlPanel">
-<button class="audio-play-btn" id="audioPlayBtn" aria-label="Play or Pause Music" title="Play/Pause Music">
-<i class="fas fa-play" id="audioPlayIcon"></i>
-</button>
-<div class="audio-volume-wrap">
-<i class="fas fa-volume-up audio-volume-icon" id="audioVolumeIcon" title="Mute/Unmute"></i>
-<input type="range" class="audio-volume-slider" id="audioVolumeSlider" min="0" max="100" value="50" aria-label="Volume">
+  <button class="audio-play-btn" id="audioPlayBtn" aria-label="Play or Pause Music" title="Play/Pause Music">
+    <i class="fas fa-play" id="audioPlayIcon"></i>
+  </button>
+  <div class="audio-volume-wrap">
+    <i class="fas fa-volume-up audio-volume-icon" id="audioVolumeIcon" title="Mute/Unmute"></i>
+    <input type="range" class="audio-volume-slider" id="audioVolumeSlider" min="0" max="100" value="50" aria-label="Volume">
+  </div>
+  <div class="audio-equalizer" id="audioEqualizer">
+    <div class="audio-eq-bar" style="height:4px;"></div>
+    <div class="audio-eq-bar" style="height:4px;"></div>
+    <div class="audio-eq-bar" style="height:4px;"></div>
+    <div class="audio-eq-bar" style="height:4px;"></div>
+  </div>
 </div>
-<div class="audio-equalizer" id="audioEqualizer">
-<div class="audio-eq-bar" style="height:4px;"></div>
-<div class="audio-eq-bar" style="height:4px;"></div>
-<div class="audio-eq-bar" style="height:4px;"></div>
-<div class="audio-eq-bar" style="height:4px;"></div>
 </div>
 </div>
 <div class="audio-toast" id="audioToast"><i class="fas fa-music"></i><span id="audioToastMsg">Music is playing</span></div>
