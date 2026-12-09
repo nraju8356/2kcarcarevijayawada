@@ -59,11 +59,13 @@
     '.car-btn,.car-exit{position:fixed;z-index:100002;padding:10px 18px;border-radius:50px;font:700 11px Montserrat,sans-serif;' +
       'letter-spacing:1.5px;color:#fff;cursor:pointer;border:1px solid rgba(196,181,253,.55);' +
       'background:linear-gradient(135deg,#7c3aed,#2563eb);box-shadow:0 6px 24px rgba(124,58,237,.45);transition:opacity .4s}' +
-    '.car-btn{left:18px;bottom:18px}' +
+    /* sits directly above the Instagram float button on the right side */
+    '.car-btn{right:20px;bottom:calc(208px + env(safe-area-inset-bottom,0px))}' +
+    '@media (max-width:768px){.car-btn{right:16px;bottom:calc(204px + env(safe-area-inset-bottom,0px))}}' +
+    '@media (max-width:400px){.car-btn{right:14px;bottom:calc(200px + env(safe-area-inset-bottom,0px))}}' +
     '.car-exit{right:18px;top:18px;opacity:0;pointer-events:none}' +
     'body.car-inside .car-exit{opacity:1;pointer-events:auto}' +
     'body.car-inside .car-btn{opacity:0;pointer-events:none}' +
-    '@media (max-width:700px){.car-btn{bottom:62px}}' +
     'html.car-inside,body.car-inside{overflow:hidden!important}' +
     'body.car-inside,body.car-inside *{touch-action:none!important}' +
     'main,footer,#navbar,.scene-vignette{transition:opacity .6s}' +
@@ -558,7 +560,7 @@
   }
   function buildInteriorUI() {
     var b = document.createElement('button'); b.type = 'button'; b.className = 'car-btn';
-    b.textContent = '\uD83D\uDE97  ENTER THE CAR'; b.addEventListener('click', enterCar); document.body.appendChild(b);
+    b.textContent = 'ENTER THE CAR'; b.addEventListener('click', enterCar); document.body.appendChild(b);
     var x = document.createElement('button'); x.type = 'button'; x.className = 'car-exit';
     x.textContent = '\u2715  EXIT CAR'; x.addEventListener('click', exitCar); document.body.appendChild(x);
   }
