@@ -50,6 +50,6 @@ Allow: /
 User-agent: Meta-ExternalAgent
 Allow: /
 
-# Common Crawl (feeds many AI datasets)
+# Common Crawl 
 User-agent: CCBot
 Allow: /
